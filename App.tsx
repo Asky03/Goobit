@@ -542,10 +542,10 @@ export default function App() {
             ]}
           >
             {isRefreshing
-              ? "Connecting to database..."
+              ? "Connecting..."
               : isOnline
-                ? "Database connected - Tap to refresh"
-                : "Offline cache - Tap to reconnect"}
+                ? "● Online  ↻"
+                : "● Offline  ↻"}
           </Text>
         </View>
       </Pressable>
@@ -627,13 +627,14 @@ const styles = StyleSheet.create({
   },
 
   connectionBanner: {
-    minHeight: 48,
+    alignSelf: "flex-start",
+    minHeight: 44,
     justifyContent: "center",
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    marginHorizontal: 12,
-    marginBottom: 8,
-    borderRadius: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    marginHorizontal: 16,
+    marginBottom: 2,
+    borderRadius: 24,
   },
 
   connectionContent: {
