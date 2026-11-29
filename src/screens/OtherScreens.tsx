@@ -539,7 +539,7 @@ export function InsightsScreen({ activities }: InsightsProps) {
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>Your insights</Text>
         <Text style={styles.subtitle}>
-          A summary of activities recorded in this session.
+          A summary of your recorded fitness activities.
         </Text>
 
         <View style={styles.stats}>
@@ -569,8 +569,8 @@ export function InsightsScreen({ activities }: InsightsProps) {
         </View>
 
         <Text style={styles.note}>
-          Activities are currently stored in app memory and reset when the
-          app reloads. Persistent storage is planned for Day 3.
+          Activity summaries are calculated from available activity records.
+          Calorie values are estimates and may vary with tracking accuracy.
         </Text>
       </ScrollView>
     </SafeAreaView>
@@ -604,8 +604,9 @@ export function ProfileScreen() {
         <View style={styles.infoCard}>
           <Text style={styles.infoTitle}>Data storage</Text>
           <Text style={styles.infoText}>
-            Activities currently remain in memory and are not preserved
-            between app reloads. Local persistence is planned for Day 3.
+            Activities are stored in PostgreSQL through the GoBit REST API.
+            Recently retrieved records are cached locally for viewing during
+            connectivity interruptions.
           </Text>
         </View>
       </ScrollView>
