@@ -12,6 +12,8 @@ import {
 
 import ActivityCard from "../components/ActivityCard";
 import StatCard from "../components/StatCard";
+import WeeklyActivity from "../components/WeeklyActivity";
+import FitnessTools from "./FitnessTools";
 import { colors } from "../theme/colors";
 import type { Activity, ActivityType } from "../types/activity";
 import type { TabName } from "../components/BottomNav";
@@ -54,7 +56,8 @@ export default function HomeScreen({
 
     return activities.filter((activity) => {
       const matchesType =
-        selectedFilter === "All" || activity.type === selectedFilter;
+        selectedFilter === "All" ||
+        activity.type === selectedFilter;
 
       const matchesSearch =
         activity.name.toLowerCase().includes(query) ||
@@ -81,7 +84,9 @@ export default function HomeScreen({
           <View>
             <View style={styles.header}>
               <View style={styles.headerText}>
-                <Text style={styles.eyebrow}>YOUR FITNESS SPACE</Text>
+                <Text style={styles.eyebrow}>
+                  YOUR FITNESS SPACE
+                </Text>
                 <Text style={styles.title}>GoBit</Text>
                 <Text style={styles.subtitle}>
                   Small steps. Stronger habits.
@@ -93,7 +98,9 @@ export default function HomeScreen({
                 onPress={onAdd}
                 style={styles.addButton}
               >
-                <Text style={styles.addButtonText}>+ Add</Text>
+                <Text style={styles.addButtonText}>
+                  + Add
+                </Text>
               </Pressable>
             </View>
 
@@ -123,14 +130,23 @@ export default function HomeScreen({
               />
             </View>
 
+            <WeeklyActivity activities={activities} />
+
+            <FitnessTools />
+
             <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Recent activities</Text>
+              <Text style={styles.sectionTitle}>
+                Recent activities
+              </Text>
+
               <Pressable
                 accessibilityRole="button"
                 onPress={() => onOpenTab("History")}
                 hitSlop={8}
               >
-                <Text style={styles.link}>View history</Text>
+                <Text style={styles.link}>
+                  View history
+                </Text>
               </Pressable>
             </View>
 
@@ -146,7 +162,8 @@ export default function HomeScreen({
 
             <View style={styles.filters}>
               {filters.map((filter) => {
-                const selected = selectedFilter === filter;
+                const selected =
+                  selectedFilter === filter;
 
                 return (
                   <Pressable
@@ -162,7 +179,8 @@ export default function HomeScreen({
                     <Text
                       style={[
                         styles.filterText,
-                        selected && styles.filterTextSelected,
+                        selected &&
+                          styles.filterTextSelected,
                       ]}
                     >
                       {filter}
@@ -175,7 +193,9 @@ export default function HomeScreen({
         }
         ListEmptyComponent={
           <View style={styles.empty}>
-            <Text style={styles.emptyTitle}>No activities found</Text>
+            <Text style={styles.emptyTitle}>
+              No activities found
+            </Text>
             <Text style={styles.emptyText}>
               Try another search or add an activity.
             </Text>

@@ -1,4 +1,3 @@
-
 import React, { useEffect, useRef, useState } from "react";
 import {
   Alert,
@@ -138,7 +137,7 @@ export function TrackScreen({ onSaveActivity }: TrackProps) {
     return () => clearInterval(timer);
   }, [status]);
 
-  
+
 const releaseSubscriptions = () => {
   locationSubscriptionRef.current?.remove();
 
@@ -149,59 +148,99 @@ const releaseSubscriptions = () => {
 };
 
 
-  const handleLocation = (location: WorkoutLocation) => {
-    if (statusRef.current !== "running") {
-      return;
-    }
+const handleLocation = (location: WorkoutLocation) => {
+  if (statusRef.current !== "running") {
+    return;
+  }
 
-    setGpsAccuracy(location.accuracy);
+  setGpsAccuracy(location.accuracy);
 
-    // Reject points with poor accuracy before they affect distance.
-    if (
-      location.accuracy !== null &&
-      location.accuracy > 35
-    ) {
-      setMessage("GPS accuracy is low. Waiting for a better signal.");
-      return;
-    }
+  if (
+    !Number.isFinite(location.latitude) ||
+    !Number.isFinite(location.longitude) ||
+    !Number.isFinite(location.timestamp) ||
+    Math.abs(location.latitude) > 90 ||
+    Math.abs(location.longitude) > 180 ||
+    Math.abs(Date.now() - location.timestamp) > 10000
+  ) {
+    return;
+  }
 
-    const previous = lastLocationRef.current;
+  if (
+    location.accuracy === null ||
+    !Number.isFinite(location.accuracy) ||
+    location.accuracy < 0 ||
+    location.accuracy > 35
+  ) {
+    setGpsReady(false);
+    setMessage("Weak GPS signal. Move to an open area.");
+    return;
+  }
 
-    if (previous) {
-      const segmentMeters = calculateDistanceMeters(previous, location);
-      const elapsedMs = location.timestamp - previous.timestamp;
+  const previous = lastLocationRef.current;
 
-      // Ignore duplicate, reversed-time and implausible GPS jumps.
-      if (elapsedMs <= 0 || segmentMeters > 0.0) {
-        if (elapsedMs <= 0) {
-          return;
-        }
-
-        const speedMetersPerSecond =
-          segmentMeters / (elapsedMs / 1000);
-
-        if (speedMetersPerSecond > 35) {
-          setMessage("Ignoring an implausible GPS jump.");
-          return;
-        }
-
-        // Ignore tiny movements that are likely stationary GPS drift.
-        if (segmentMeters < 2) {
-          lastLocationRef.current = location;
-          setMessage("GPS connected. Tracking your workout.");
-          setGpsReady(true);
-          return;
-        }
-
-        distanceRef.current += segmentMeters;
-        setDistanceMeters(distanceRef.current);
-      }
-    }
-
+  if (!previous) {
     lastLocationRef.current = location;
     setGpsReady(true);
-    setMessage("GPS connected. Tracking your workout.");
-  };
+    setMessage("GPS ready. Start moving.");
+    return;
+  }
+
+  const elapsedMs =
+    location.timestamp - previous.timestamp;
+
+  if (elapsedMs <= 0) {
+    return;
+  }
+
+  if (elapsedMs > 30000) {
+    lastLocationRef.current = location;
+    setGpsReady(true);
+    setMessage("GPS reference refreshed.");
+    return;
+  }
+
+  const segmentMeters =
+    calculateDistanceMeters(previous, location);
+
+  if (!Number.isFinite(segmentMeters)) {
+    return;
+  }
+
+  const maximumSpeed =
+    activityType === "Walking"
+      ? 4
+      : activityType === "Running"
+        ? 12
+        : 30;
+
+  const segmentSpeed =
+    segmentMeters / (elapsedMs / 1000);
+
+  if (segmentSpeed > maximumSpeed) {
+    setMessage("Ignoring an abnormal GPS reading.");
+    return;
+  }
+
+  setGpsReady(true);
+
+  const minimumMovement = Math.max(
+    2,
+    location.accuracy * 0.2,
+  );
+
+  if (segmentMeters < minimumMovement) {
+    setMessage("GPS ready. Waiting for movement.");
+    return;
+  }
+
+  distanceRef.current += segmentMeters;
+  lastLocationRef.current = location;
+
+  setDistanceMeters(distanceRef.current);
+  setMessage("GPS connected. Tracking your workout.");
+};
+
 
   const startWorkout = async () => {
     if (startRequestRef.current || statusRef.current === "running") {
@@ -241,7 +280,7 @@ const releaseSubscriptions = () => {
           },
         );
 
-        
+
 if (!mountedRef.current) {
   pedometerSubscription.subscription.remove();
   locationSubscription.remove();
@@ -251,12 +290,18 @@ if (!mountedRef.current) {
 
         pedometerSubscriptionRef.current = pedometerSubscription;
         setStepCounterAvailable(true);
-      } catch {
-        setStepCounterAvailable(false);
-        setMessage(
-          "GPS tracking is active. Step counting is unavailable or not permitted on this device.",
-        );
-      }
+      } catch (error) {
+  setStepCounterAvailable(false);
+
+  if (__DEV__) {
+    console.warn(
+      "[GoBit Tracking]",
+      error instanceof Error
+        ? error.message
+        : "Step counting unavailable.",
+    );
+  }
+}
 
       startedAtRef.current = Date.now();
       statusRef.current = "running";
@@ -377,7 +422,7 @@ if (!mountedRef.current) {
           onPress: () => {
             onSaveActivity(completedActivity);
             resetWorkout();
-            setMessage("Workout saved to your activity list.");
+            setMessage("Workout submitted. Check your activity list to confirm saving.");
           },
         },
       ],
@@ -398,7 +443,7 @@ if (!mountedRef.current) {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.content}>
         <Text style={styles.title}>Track activity</Text>
         <Text style={styles.subtitle}>
           Track a foreground workout using your phones GPS and, where
@@ -413,7 +458,7 @@ if (!mountedRef.current) {
               accessibilityRole="button"
               accessibilityState={{ selected: activityType === type }}
               disabled={status !== "idle"}
-              onPress={() => setActivityType(type)}
+              onPress={() => { if (!startRequestRef.current) setActivityType(type); }}
               style={[
                 styles.typeButton,
                 activityType === type && styles.typeButtonSelected,
@@ -453,15 +498,15 @@ if (!mountedRef.current) {
           </View>
           <View style={styles.metricCard}>
             <Text style={styles.metricLabel}>Steps</Text>
-            <Text style={styles.metricValue}>{steps}</Text>
+            <Text style={styles.metricValue}>{stepCounterAvailable === false ? "N/A" : steps}</Text>
           </View>
           <View style={styles.metricCard}>
-            <Text style={styles.metricLabel}>Pace</Text>
-            <Text style={styles.metricValue}>{pace} /km</Text>
+            <Text style={styles.metricLabel}>Avg pace</Text>
+            <Text style={styles.metricValue}>{distanceMeters >= 10 && elapsedSeconds >= 5 ? `${pace} /km` : "-- /km"}</Text>
           </View>
           <View style={styles.metricCard}>
-            <Text style={styles.metricLabel}>Speed</Text>
-            <Text style={styles.metricValue}>{speedKmh.toFixed(1)} km/h</Text>
+            <Text style={styles.metricLabel}>Avg speed</Text>
+            <Text style={styles.metricValue}>{distanceMeters >= 10 && elapsedSeconds >= 5 ? `${speedKmh.toFixed(1)} km/h` : "-- km/h"}</Text>
           </View>
         </View>
 
@@ -483,50 +528,37 @@ if (!mountedRef.current) {
           <Text style={styles.message}>{message}</Text>
         </View>
 
-        {status === "idle" ? (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => void startWorkout()}
-            style={styles.primaryButton}
-          >
-            <Text style={styles.primaryButtonText}>Start workout</Text>
-          </Pressable>
-        ) : (
-          <View style={styles.controls}>
-            {status === "running" ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={pauseWorkout}
-                style={[styles.controlButton, styles.secondaryButton]}
-              >
-                <Text style={styles.secondaryButtonText}>Pause</Text>
-              </Pressable>
-            ) : (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => void resumeWorkout()}
-                style={[styles.controlButton, styles.primaryButton]}
-              >
-                <Text style={styles.primaryButtonText}>Resume</Text>
-              </Pressable>
-            )}
-
-            <Pressable
-              accessibilityRole="button"
-              onPress={stopWorkout}
-              style={[styles.controlButton, styles.stopButton]}
-            >
-              <Text style={styles.primaryButtonText}>Stop</Text>
-            </Pressable>
-          </View>
-        )}
-
         <Text style={styles.disclaimer}>
           Foreground tracking only. Keep GoBit open during your workout.
           Calories are illustrative estimates, not medical measurements.
           GPS distance may be inaccurate indoors or where signals are weak.
         </Text>
       </ScrollView>
+      <View style={styles.workoutFooter}>
+        <View style={styles.workoutControlRow}>
+          {status !== "idle" && (
+            <Pressable accessibilityRole="button" accessibilityLabel="Stop workout"
+              onPress={() => { if (!startRequestRef.current) stopWorkout(); }}
+              style={styles.circularStop}>
+              <Text style={styles.stopSymbol}>■</Text>
+            </Pressable>
+          )}
+          <Pressable accessibilityRole="button"
+            accessibilityLabel={status === "idle" ? "Start workout" : status === "running" ? "Pause workout" : "Resume workout"}
+            onPress={() => {
+              if (startRequestRef.current) return;
+              if (status === "idle") void startWorkout();
+              else if (status === "running") pauseWorkout();
+              else void resumeWorkout();
+            }}
+            style={({ pressed }) => [styles.circularWorkout, pressed && { opacity: 0.8 }]}>
+            <Text style={styles.workoutSymbol}>{status === "running" ? "Ⅱ" : "▶"}</Text>
+          </Pressable>
+        </View>
+        <Text style={styles.workoutControlLabel}>
+          {status === "idle" ? "Start workout" : status === "running" ? "Pause workout" : "Resume workout"}
+        </Text>
+      </View>
     </SafeAreaView>
   );
 }
@@ -752,47 +784,27 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     marginTop: 8,
   },
-  primaryButton: {
-    minHeight: 52,
-    borderRadius: 15,
-    backgroundColor: colors.accent,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 20,
-  },
-  primaryButtonText: {
-    color: "#FFFFFF",
-    fontSize: 15,
-    fontWeight: "800",
-  },
-  controls: {
-    flexDirection: "row",
-    gap: 12,
-  },
-  controlButton: {
-    flex: 1,
-  },
-  secondaryButton: {
-    minHeight: 52,
-    borderRadius: 15,
+  workoutFooter: {
     backgroundColor: colors.surface,
-    borderColor: colors.border,
-    borderWidth: 1,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingVertical: 12,
     alignItems: "center",
-    justifyContent: "center",
   },
-  secondaryButtonText: {
-    color: colors.text,
-    fontSize: 15,
-    fontWeight: "800",
+  workoutControlRow: {
+    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 20,
   },
-  stopButton: {
-    minHeight: 52,
-    borderRadius: 15,
-    backgroundColor: colors.danger,
-    alignItems: "center",
-    justifyContent: "center",
+  circularWorkout: {
+    width: 76, height: 76, borderRadius: 38, backgroundColor: colors.accent,
+    alignItems: "center", justifyContent: "center", elevation: 3,
   },
+  circularStop: {
+    width: 50, height: 50, borderRadius: 25, backgroundColor: colors.primary,
+    alignItems: "center", justifyContent: "center",
+  },
+  workoutSymbol: { color: "#FFFFFF", fontSize: 30, fontWeight: "800" },
+  stopSymbol: { color: "#FFFFFF", fontSize: 22 },
+  workoutControlLabel: { color: colors.text, fontSize: 13, fontWeight: "700", marginTop: 8 },
   disclaimer: {
     color: colors.muted,
     fontSize: 11,

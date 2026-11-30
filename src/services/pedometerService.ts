@@ -12,6 +12,7 @@ export type PedometerStartResult = {
   subscription: ReturnType<typeof Pedometer.watchStepCount>;
   status: "available";
 };
+
 export async function isPedometerAvailable(): Promise<boolean> {
   try {
     return await Pedometer.isAvailableAsync();
@@ -25,25 +26,24 @@ export async function startPedometerUpdates(
   onError?: (error: Error) => void,
 ): Promise<PedometerStartResult> {
   try {
+    let permission = await Pedometer.getPermissionsAsync();
+
+    if (!permission.granted && permission.canAskAgain) {
+      permission = await Pedometer.requestPermissionsAsync();
+    }
+
+    if (!permission.granted) {
+      throw new Error(
+        "Physical activity permission denied. Enable it in Android app settings.",
+      );
+    }
+
     const available = await Pedometer.isAvailableAsync();
 
     if (!available) {
       throw new Error(
-        "Step counting is unavailable on this device.",
+        "The device step counter is unavailable.",
       );
-    }
-
-    const permission = await Pedometer.getPermissionsAsync();
-
-    if (!permission.granted) {
-      const requestedPermission =
-        await Pedometer.requestPermissionsAsync();
-
-      if (!requestedPermission.granted) {
-        throw new Error(
-          "Motion permission was not granted. Step counting cannot start.",
-        );
-      }
     }
 
     const subscription = Pedometer.watchStepCount((result) => {
@@ -51,7 +51,7 @@ export async function startPedometerUpdates(
         Number.isFinite(result.steps) &&
         result.steps >= 0
       ) {
-        onSteps(result.steps);
+        onSteps(Math.floor(result.steps));
       }
     });
 
@@ -64,6 +64,10 @@ export async function startPedometerUpdates(
       cause instanceof Error
         ? cause
         : new Error("Unable to start step counting.");
+
+    if (__DEV__) {
+      console.warn("[GoBit Pedometer]", error.message);
+    }
 
     onError?.(error);
     throw error;

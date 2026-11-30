@@ -1,5 +1,6 @@
 
 import * as Location from "expo-location";
+import { Platform } from "react-native";
 
 export type WorkoutLocation = {
   latitude: number;
@@ -9,11 +10,33 @@ export type WorkoutLocation = {
 };
 
 export async function requestLocationPermission(): Promise<void> {
-  const result = await Location.requestForegroundPermissionsAsync();
+  const permission =
+    await Location.requestForegroundPermissionsAsync();
 
-  if (!result.granted) {
+  if (!permission.granted) {
     throw new Error(
-      "Location permission was denied. Enable it in your phone settings to track distance.",
+      "Location permission was denied. Allow location access in your phone settings.",
+    );
+  }
+
+  const enabled = await Location.hasServicesEnabledAsync();
+
+  if (!enabled && Platform.OS === "android") {
+    try {
+      await Location.enableNetworkProviderAsync();
+    } catch {
+      throw new Error(
+        "Location is required to track your workout. Please turn it on and try again.",
+      );
+    }
+  }
+
+  const servicesEnabled =
+    await Location.hasServicesEnabledAsync();
+
+  if (!servicesEnabled) {
+    throw new Error(
+      "Location services are disabled. Please enable location and try again.",
     );
   }
 }
@@ -27,7 +50,8 @@ export async function startLocationUpdates(
     {
       accuracy: Location.Accuracy.High,
       timeInterval: 1000,
-      distanceInterval: 3,
+      distanceInterval: 1,
+      mayShowUserSettingsDialog: true,
     },
     (location) => {
       onLocation({
