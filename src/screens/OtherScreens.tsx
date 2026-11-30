@@ -137,7 +137,7 @@ export function TrackScreen({ onSaveActivity }: TrackProps) {
     return () => clearInterval(timer);
   }, [status]);
 
-  
+
 const releaseSubscriptions = () => {
   locationSubscriptionRef.current?.remove();
 
@@ -148,54 +148,99 @@ const releaseSubscriptions = () => {
 };
 
 
-  const handleLocation = (location: WorkoutLocation) => {
-    if (statusRef.current !== "running") return;
-    setGpsAccuracy(location.accuracy);
+const handleLocation = (location: WorkoutLocation) => {
+  if (statusRef.current !== "running") {
+    return;
+  }
 
-    if (location.accuracy === null || !Number.isFinite(location.accuracy) ||
-        location.accuracy < 0 || location.accuracy > 25) {
-      setGpsReady(false);
-      setMessage("Weak GPS signal. Waiting for better accuracy.");
-      return;
-    }
-    if (!Number.isFinite(location.latitude) ||
-        !Number.isFinite(location.longitude) ||
-        !Number.isFinite(location.timestamp) ||
-        Math.abs(location.latitude) > 90 || Math.abs(location.longitude) > 180 ||
-        Math.abs(Date.now() - location.timestamp) > 10000) return;
+  setGpsAccuracy(location.accuracy);
 
-    const previous = lastLocationRef.current;
-    if (!previous) {
-      lastLocationRef.current = location;
-      setGpsReady(true);
-      setMessage("GPS ready. Tracking your movement.");
-      return;
-    }
-    const elapsedMs = location.timestamp - previous.timestamp;
-    if (elapsedMs <= 0) return;
-    if (elapsedMs > 15000) {
-      lastLocationRef.current = location;
-      setGpsReady(true);
-      setMessage("GPS reference refreshed.");
-      return;
-    }
-    const segmentMeters = calculateDistanceMeters(previous, location);
-    if (!Number.isFinite(segmentMeters)) return;
-    const maximumSpeed = activityType === "Walking" ? 4 : activityType === "Running" ? 12 : 30;
-    if (segmentMeters / (elapsedMs / 1000) > maximumSpeed) {
-      setMessage("Ignoring an abnormal GPS reading.");
-      return;
-    }
-    setGpsReady(true);
-    if (segmentMeters < Math.max(3, location.accuracy * 0.2)) {
-      setMessage("GPS ready. Waiting for movement.");
-      return;
-    }
-    distanceRef.current += segmentMeters;
+  if (
+    !Number.isFinite(location.latitude) ||
+    !Number.isFinite(location.longitude) ||
+    !Number.isFinite(location.timestamp) ||
+    Math.abs(location.latitude) > 90 ||
+    Math.abs(location.longitude) > 180 ||
+    Math.abs(Date.now() - location.timestamp) > 10000
+  ) {
+    return;
+  }
+
+  if (
+    location.accuracy === null ||
+    !Number.isFinite(location.accuracy) ||
+    location.accuracy < 0 ||
+    location.accuracy > 35
+  ) {
+    setGpsReady(false);
+    setMessage("Weak GPS signal. Move to an open area.");
+    return;
+  }
+
+  const previous = lastLocationRef.current;
+
+  if (!previous) {
     lastLocationRef.current = location;
-    setDistanceMeters(distanceRef.current);
-    setMessage("GPS connected. Tracking your workout.");
-  };
+    setGpsReady(true);
+    setMessage("GPS ready. Start moving.");
+    return;
+  }
+
+  const elapsedMs =
+    location.timestamp - previous.timestamp;
+
+  if (elapsedMs <= 0) {
+    return;
+  }
+
+  if (elapsedMs > 30000) {
+    lastLocationRef.current = location;
+    setGpsReady(true);
+    setMessage("GPS reference refreshed.");
+    return;
+  }
+
+  const segmentMeters =
+    calculateDistanceMeters(previous, location);
+
+  if (!Number.isFinite(segmentMeters)) {
+    return;
+  }
+
+  const maximumSpeed =
+    activityType === "Walking"
+      ? 4
+      : activityType === "Running"
+        ? 12
+        : 30;
+
+  const segmentSpeed =
+    segmentMeters / (elapsedMs / 1000);
+
+  if (segmentSpeed > maximumSpeed) {
+    setMessage("Ignoring an abnormal GPS reading.");
+    return;
+  }
+
+  setGpsReady(true);
+
+  const minimumMovement = Math.max(
+    2,
+    location.accuracy * 0.2,
+  );
+
+  if (segmentMeters < minimumMovement) {
+    setMessage("GPS ready. Waiting for movement.");
+    return;
+  }
+
+  distanceRef.current += segmentMeters;
+  lastLocationRef.current = location;
+
+  setDistanceMeters(distanceRef.current);
+  setMessage("GPS connected. Tracking your workout.");
+};
+
 
   const startWorkout = async () => {
     if (startRequestRef.current || statusRef.current === "running") {
@@ -235,7 +280,7 @@ const releaseSubscriptions = () => {
           },
         );
 
-        
+
 if (!mountedRef.current) {
   pedometerSubscription.subscription.remove();
   locationSubscription.remove();
@@ -245,12 +290,18 @@ if (!mountedRef.current) {
 
         pedometerSubscriptionRef.current = pedometerSubscription;
         setStepCounterAvailable(true);
-      } catch {
-        setStepCounterAvailable(false);
-        setMessage(
-          "GPS tracking is active. Step counting is unavailable or not permitted on this device.",
-        );
-      }
+      } catch (error) {
+  setStepCounterAvailable(false);
+
+  if (__DEV__) {
+    console.warn(
+      "[GoBit Tracking]",
+      error instanceof Error
+        ? error.message
+        : "Step counting unavailable.",
+    );
+  }
+}
 
       startedAtRef.current = Date.now();
       statusRef.current = "running";
@@ -451,11 +502,11 @@ if (!mountedRef.current) {
           </View>
           <View style={styles.metricCard}>
             <Text style={styles.metricLabel}>Avg pace</Text>
-            <Text style={styles.metricValue}>{distanceMeters >= 30 && elapsedSeconds >= 10 ? `${pace} /km` : "-- /km"}</Text>
+            <Text style={styles.metricValue}>{distanceMeters >= 10 && elapsedSeconds >= 5 ? `${pace} /km` : "-- /km"}</Text>
           </View>
           <View style={styles.metricCard}>
             <Text style={styles.metricLabel}>Avg speed</Text>
-            <Text style={styles.metricValue}>{distanceMeters >= 30 && elapsedSeconds >= 10 ? `${speedKmh.toFixed(1)} km/h` : "-- km/h"}</Text>
+            <Text style={styles.metricValue}>{distanceMeters >= 10 && elapsedSeconds >= 5 ? `${speedKmh.toFixed(1)} km/h` : "-- km/h"}</Text>
           </View>
         </View>
 
